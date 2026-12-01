@@ -29,6 +29,8 @@ import uuid
 from framex import Client
 from framex.tools import decode, literal
 
+from . import quote_check
+
 KIND = "dreamrag"
 LEGACY_KIND = "dreamrag-lite"  # profiles and recorded tasks from before the upgrade of 1 December 2026
 POLICY = Path(__file__).parent / "policies/dreamrag.fx"
@@ -56,6 +58,13 @@ NOTE = "accepted under the DreamRAG rules; not independently verified truth"
 # The basis of a proposal: what kind of statement it is.
 BASES = {"stated": "a fact the user states", "observation": "what the user or others observed",
          "assessment": "a professional's judgement (name who in the value)", "assumption": "a guess or suspicion"}
+# Slots whose statements are negative by nature (Hackathon 3 quote check, 1 December 2026): "I don't like tea" is a
+# dislike, so a negation in its clause does not block the proposal (policies/dreamrag.fx, dr#negative).
+NEGATIVE = {"dislikes"}
+# Slots whose values describe or classify instead of repeating the message's words ("Partnerin" for "bin mit Sara
+# zusammen", a note, a health assessment, a language): the quote check does not compare their value with the quote,
+# so it states no dr#valueInQuote for them. Whole words, questions, negations and hedges are still measured.
+ABSTRACTIVE = {"relation", "role", "kind", "notes", "response_style", "language", "health"}
 
 
 _ANSWER_WITHOUT_MEMORY = ('assistant[memoryContract -> false] <- ?P[tool#name -> "_praxis_plan"; result("contractMode") -> ?Mode] '
@@ -202,6 +211,10 @@ def profile_source(stored):
         lines += [f"{p}:dr#Person[dr#name -> {literal(p)}]." for p in stored["people"]]
     lines += [f"slot#{k}:dr#Slot[dr#name -> {literal(k)}; dr#functional -> {literal(c == 'single')}]."
               for k, c in stored["keys"].items()]
+    negative = [k for k in stored["keys"] if k in NEGATIVE]
+    if negative:
+        lines.append("// Negative slots: a negation in the message does not block them (\"I don't like tea\" is a dislike).")
+        lines += [f"slot#{k}[dr#negative -> true]." for k in negative]
     lines.append("// What the router's exact route can answer: every stored and derived slot.")
     lines += [f"view#{k}:dr#ViewSlot[dr#name -> {literal(k)}]." for k in [*stored["keys"], *stored.get("derived", {})]]
     lines.append(f"dr#config[dr#fallback -> {literal(stored.get('fallback', 'strict'))}; dr#episodic -> true].")
@@ -365,7 +378,10 @@ def journal_source(claims, open_people=False, day=None, focus=None, relations=No
     """journal.fx (System overview, box "Journal"): every message uN with its date, speaker and text, and every
     proposal with its source uN (remember and the extraction, remember_step, the episodes of a dream), in order.
     With a day: today (dr#clock), the day of each message, and whole-number values as numbers. spoken: every
-    message of the profile (utterances()), also those without proposals."""
+    message of the profile (utterances()), also those without proposals. Every proposal whose quote occurs in its
+    message also carries what quote_check measured (dr#wholeWords, dr#valueInQuote, dr#question, dr#negated,
+    dr#hedged); a measurement it could not make is not stated."""
+    linked = {k for k, spec in (relations or {}).items() if spec.get("range")}  # values that are identifiers
     lines = ["// Messages uN (date, speaker, text) and the proposals made from them, in order. Append-only:",
              "// forgetting marks a message inactive, dreaming moves proposals to archive.fx.", "world open."]
     if day:
@@ -413,9 +429,14 @@ def journal_source(claims, open_people=False, day=None, focus=None, relations=No
                              f"dr#topicText -> {literal(row['topic'])}; dr#detailText -> {literal(row['detail'])}; "
                              f"dr#quote -> {literal(row['quote'])}; dr#quoteFound -> {literal(bool(row['quote_found']))}].")
             else:
+                measured = quote_check.measure(message["source_text"], row["quote"], row["value"],
+                                               identifier=row["key"] in linked)
+                if row["key"] in ABSTRACTIVE:
+                    measured["valueInQuote"] = None  # a description, not the message's words: not measured
                 lines.append(f"{row['id']}:dr#Proposal[dr#of -> {u}; dr#subjectText -> {literal(row['about'] or '')}; "
                              f"dr#slotText -> {literal(row['key'])}; dr#valueText -> {literal(row['value'])}; "
                              f"dr#quote -> {literal(row['quote'])}; dr#quoteFound -> {literal(bool(row['quote_found']))}"
+                             + "".join(f"; dr#{name} -> {literal(flag)}" for name, flag in measured.items() if flag is not None)
                              + (f"; dr#valueNumber -> {int(row['value'])}" if day and re.fullmatch(r"-?[0-9]{1,6}", row["value"]) else "")
                              + (f"; dr#basis -> {literal(row['basis'])}" if row.get("basis") else "")
                              + "].")

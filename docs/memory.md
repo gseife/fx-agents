@@ -20,14 +20,16 @@ preselected in the browser with permission to remember).
 |---|---|---|
 | You say something | you | the request is a *message* `uN`, dated, with you (`me`) as speaker |
 | Propose | model | `remember`: who it is `about`, the `key` (slot), the `value`, the `quote` |
-| Check the quote | host | the quote must appear word for word in your request |
+| Check the quote | host | the quote must appear word for word in your request; the host also measures whether it states the fact (whole words, the value in the quote, no question, negation or hedge) |
 | Decide | FrameX | accept, reject with a reason, replace an older value, or mark a conflict |
 | Recall | FrameX | each step shows the model the current memory; a conflict makes the next task ask first |
 | Ask | FrameX router | a question about the memory goes through `ask_memory`: the rules pick the route (DreamRAG) |
 
 The rules in short:
 - **Accepting a proposal:** it needs a verbatim quote, a known person or slot, and a message
-  that was not forgotten.
+  that was not forgotten. The quote must also state the fact: it keeps whole words, it holds the value, and its
+  sentence does not ask, negate or hedge it ("maybe", "might", "I think", "if"; a hedge passes only as an
+  assumption, and a negation passes on `dislikes`). See [the quote check](improvement-quote-check.md).
 - **Single slots:** on a `single` slot, the later date wins.
 - **Conflicts:** two different values with the same date are a conflict, and neither value
   counts until a later message settles it. (Your own requests are dated to the moment, so two
@@ -69,7 +71,7 @@ orange a model proposes, blue FrameX rules decide, grey Python, green stored dat
 |---|---|---|
 | Message (date · speaker · text) | `dreamrag_pipeline.remember_message`, `memory._source` | A message `uN` with its date and speaker. The agent's own requests are messages of `me`, dated to the moment they were made. |
 | Extraction (LLM) | `EXTRACT_PROMPT` in `dreamrag_pipeline.py` | Proposes rows: person · slot · value · quote, or a step of a procedure. In the agent, its own model is the extraction (`remember`, `remember_step`). |
-| Quote check (Python) | `memory.remember`, `memory.remember_step` | Python's only check: is the quote word for word in the message? → `quoteFound` |
+| Quote check (Python) | `memory.remember`, `memory.remember_step`, `quote_check.py` | Is the quote word for word in the message? → `quoteFound`. For a proposal, does it state the fact? → `wholeWords`, `valueInQuote`, `question`, `negated`, `hedged` ([improvement](improvement-quote-check.md)) |
 | Journal | SQLite, mirrored as `journal.fx` | Append-only: every message and proposal with its source `uN`. Forgetting marks a message inactive. |
 | FrameX memory rules | `policies/dreamrag.fx`, the profile in `profile.fx` | accept · supersede (later date wins) · conflict (same date, two values → ask) · current view · derived slots (profile rules, `dr#clock` for today) · procedures (steps, versions, «unclear», gaps) · forget · explain / why |
 | Embeddings | `dreamrag.store_message`, `dreamrag_retrieval.py` | Every message is also embedded: `hash` (default, offline) or a provider's embedding model (`embedder`); optional forgetting curve (`forgetting_days`). |

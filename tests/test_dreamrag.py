@@ -72,8 +72,9 @@ class DreamRAGTests(unittest.TestCase):
         self.assertTrue(all(r["accepted"] for r in moved))
         rejected = self.say("Alice also likes hiking.", ("alice", "likes", "opera", "loves opera"),
                             ("carol", "likes", "tea", "likes hiking"))
-        self.assertEqual([r["reason"] for r in rejected],
-                         ["quote not found in the message", "person not in the memory profile"])
+        # The quote "likes hiking" does not hold the value tea either (quote check, docs/improvement-quote-check.md).
+        self.assertEqual([set(r["reason"].split("; ")) for r in rejected],
+                         [{"quote not found in the message"}, {"person not in the memory profile", "value not in the quote"}])
         view, evidence = self.view()
         self.assertEqual(view["people"]["alice"], {"lives_in": ["Bern"], "likes": ["jazz"]})
         self.assertEqual(view["clarify"], [{"about": "bob", "slot": "birthday"}])
@@ -477,15 +478,18 @@ class RelationTests(unittest.TestCase):
                      "Meine Partnerin Sara und ich haben eine Tochter, Lina.")
         self.n = 0
 
-    def say(self, about, key, value):
+    def say(self, about, key, value, quote="Max Muster"):
         self.n += 1
         return memory.remember(self.db, {"id": "t1", "goal": self.text}, f"c{self.n}", memory.bind(self.db, "graph", None, BINARY),
-                               {"key": key, "value": value, "quote": "Max Muster"}, BINARY, about=about, basis="stated")[0]
+                               {"key": key, "value": value, "quote": quote}, BINARY, about=about, basis="stated")[0]
 
     def test_links_types_and_derived_relations(self):
-        for fact in [("me", "name", "Max Muster"), ("me", "leads", "lehrstuhl_ki"), ("lehrstuhl_ki", "part_of", "uni_bsp"),
-                     ("uni_bsp", "label", "Uni Beispielstadt"), ("me", "partner", "sara"), ("me", "child", "lina")]:
-            self.assertTrue(self.say(*fact)["accepted"])
+        # Each fact with the words that state it: the quote must hold the value (docs/improvement-quote-check.md).
+        for fact in [("me", "name", "Max Muster", "Max Muster"), ("me", "leads", "lehrstuhl_ki", "leite den Lehrstuhl KI"),
+                     ("lehrstuhl_ki", "part_of", "uni_bsp", "Lehrstuhl KI an der Uni Beispielstadt"),
+                     ("uni_bsp", "label", "Uni Beispielstadt", "Uni Beispielstadt"),
+                     ("me", "partner", "sara", "Meine Partnerin Sara"), ("me", "child", "lina", "eine Tochter, Lina")]:
+            self.assertTrue(self.say(*fact)["accepted"], fact)
         view, evidence = memory.project(self.db, memory.bind(self.db, "graph", None, BINARY), BINARY)
         self.assertEqual(view["types"], {"lehrstuhl_ki": ["Organization"], "lina": ["Person"], "me": ["Person"],
                                          "sara": ["Person"], "uni_bsp": ["Organization"]})

@@ -1,7 +1,8 @@
 // DreamRAG memory rules (System overview, boxes "FrameX memory rules", "When?", "Archive" and
 // "Accept an episode"). The rules decide what becomes a memory, what supersedes what, what conflicts,
 // what the current view is, which procedure is current, when to dream, what leaves the active memory
-// and which episodes become memory. A model only proposes; Python only checks quotes and states facts.
+// and which episodes become memory. A model only proposes; Python only checks and measures quotes
+// (quote_check.py) and states facts.
 //
 // It grew out of DreamRAG lite (applications/dreamrag/memory.fx, 21 November 2026) and the full
 // DreamRAG system (procedures.fx and dream.fx, 20 to 23 November 2026), made generic: the people,
@@ -30,21 +31,45 @@ closed slot dr#stepSuperseded.
 closed slot dr#hasStepAt.
 closed slot dr#sameDateActive.
 closed slot dr#holdsMemory.
+closed slot dr#blocked.
+closed slot dr#negative.
+closed slot dr#basis.
 
-// ---- accept: known person · slot in schema · quote found (and a message that was not forgotten) ----
+// ---- accept: known person · slot in schema · quote found · the quote states the fact (and a message that was
+// not forgotten) ----
 ?P[dr#knownSlot -> true] <- ?P:dr#Proposal[dr#slotText -> ?N] AND ?S:dr#Slot[dr#name -> ?N].
 ?P[dr#knownSubject -> true] <- ?P:dr#Proposal[dr#subjectText -> ?N] AND ?X:dr#Person[dr#name -> ?N].
 ?P[dr#activeSource -> true] <- ?P:dr#Proposal[dr#of -> ?U] AND ?U:dr#Utterance[dr#active -> true].
 ?P:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V; dr#saidBy -> ?Sp; dr#validFrom -> ?T]
     <- ?P:dr#Proposal[dr#of -> ?U; dr#subjectText -> ?N; dr#slotText -> ?SN; dr#valueText -> ?V;
                         dr#quote -> ?Q; dr#quoteFound -> true; dr#activeSource -> true]
-       AND ?Q != "" AND ?X:dr#Person[dr#name -> ?N] AND ?S:dr#Slot[dr#name -> ?SN]
+       AND ?Q != "" AND NOT ?P[dr#blocked -> true] AND ?X:dr#Person[dr#name -> ?N] AND ?S:dr#Slot[dr#name -> ?SN]
        AND ?U:dr#Utterance[dr#speaker -> ?Sp; dr#saidAt -> ?T].
 // Rejection reasons stay visible.
 ?P[dr#rejected -> "quote not found in the message"] <- ?P:dr#Proposal AND NOT ?P[dr#quoteFound -> true].
 ?P[dr#rejected -> "slot not in the memory profile"] <- ?P:dr#Proposal AND NOT ?P[dr#knownSlot -> true].
 ?P[dr#rejected -> "person not in the memory profile"] <- ?P:dr#Proposal AND NOT ?P[dr#knownSubject -> true].
 ?P[dr#rejected -> "the message was forgotten"] <- ?P:dr#Proposal AND NOT ?P[dr#activeSource -> true].
+
+// ---- the quote states the fact (Hackathon 3, 1 December 2026; docs/improvement-quote-check.md). A verbatim quote
+// proves words, not the fact. Python measures (quote_check.py) whether the quote keeps whole words and holds the
+// value, and whether the sentence asks, or the clause of the value negates or hedges it; these rules decide. A
+// measurement Python does not state (a birthday 10-14 is written differently from its quote) blocks nothing. ----
+?P[dr#blocked -> true] <- ?P:dr#Proposal[dr#wholeWords -> false].
+?P[dr#blocked -> true] <- ?P:dr#Proposal[dr#valueInQuote -> false].
+?P[dr#blocked -> true] <- ?P:dr#Proposal[dr#question -> true].
+// A negation blocks, except on a negative slot ("I don't like tea" is a dislike, profile.fx).
+?P[dr#blocked -> true] <- ?P:dr#Proposal[dr#negated -> true; dr#slotText -> ?N] AND ?S:dr#Slot[dr#name -> ?N]
+    AND NOT ?S[dr#negative -> true].
+// A hedge, a plan or a condition (maybe, might, I think, I'll, if) states no fact; it counts only as an assumption.
+?P[dr#blocked -> true] <- ?P:dr#Proposal[dr#hedged -> true] AND NOT ?P[dr#basis -> "assumption"].
+?P[dr#rejected -> "the quote cuts a word"] <- ?P:dr#Proposal[dr#wholeWords -> false].
+?P[dr#rejected -> "value not in the quote"] <- ?P:dr#Proposal[dr#valueInQuote -> false].
+?P[dr#rejected -> "a question, not a statement"] <- ?P:dr#Proposal[dr#question -> true].
+?P[dr#rejected -> "the message negates it"] <- ?P:dr#Proposal[dr#negated -> true; dr#slotText -> ?N]
+    AND ?S:dr#Slot[dr#name -> ?N] AND NOT ?S[dr#negative -> true].
+?P[dr#rejected -> "hedged, a plan or a condition (maybe, might, I think, if): only as an assumption"]
+    <- ?P:dr#Proposal[dr#hedged -> true] AND NOT ?P[dr#basis -> "assumption"].
 
 // ---- supersede: on a one-value slot the later date wins, also when it repeats the value, so a
 // clarification settles an earlier conflict ----
