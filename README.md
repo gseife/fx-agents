@@ -9,6 +9,62 @@ It runs locally: a browser interface, a terminal client and a command line, with
 decisions are readable rules, tools in an OS sandbox, schedules, and rule files you can change
 safely.
 
+## Hackathon 3 submission
+
+**Team:** EvoSym
+
+| Member | Role | Part B branch |
+|---|---|---|
+| Gian Seifert | Developer (memory flow and cost) | `gian` |
+| Cyril Gabriele | Domain Expert | TODO |
+| Filipp | Auditor | TODO |
+
+**Project overview.** We analysed the DreamRAG memory of a personal assistant (remember, answer,
+dream; see [memory](docs/memory.md)), sorted our findings into the six categories, and each member
+improved one feature and measured it before and after. Setup and run instructions: [Setup](#setup)
+and [Hackathon 3: the DreamRAG memory](#hackathon-3-the-dreamrag-memory) below.
+
+### Declaration of AI use
+
+- **Coding agent:** Claude Code with Claude Opus 5.5 (`claude-opus-5-5`), used by Gian to run and
+  trace the system, write probe scripts, draft the Part A findings, and implement and test the
+  Part B change. Every number in the findings comes from a run we can reproduce with the commands
+  given there; we reviewed the agent's output before committing it. Cyril and Filipp: TODO tool and model.
+- **Language model inside the system:** `openai/gpt-6-luna` only, with the team's key and only for
+  runs marked `--live`. It is the default in `evaluation/dreamrag/bench.py` (`--model`) and
+  `evaluation/dreamrag/pipeline.py` (`DEFAULTS`). All other runs replay recorded model calls offline.
+  The team key was not used by the coding agent.
+
+### Checkpoint A (Coding Part A)
+
+Photo of our team board at the end of A2 (categories in order, notes grouped and ordered, fix ideas
+next to the top items):
+
+![Team board](docs/part-a-board.jpg)
+
+Category order, as numbered on the board: 1 Memory quality, 2 Trust & explainability, 3 Performance &
+cost, 4 Robustness, 5 Privacy & control, 6 UX / UI. Detailed findings with evidence:
+[docs/gian/part-a-findings.md](docs/gian/part-a-findings.md).
+
+One comment per person, the feature each of us improves:
+
+- **Gian:** who said it. A rumour replaces what a person said about themselves (rumour 0/0/5 on M),
+  and their own word against a same-day report is always a «conflict» (conflict 0/5/0). A person's
+  own statement should outrank what others say about them.
+- **Cyril:** TODO
+- **Filipp:** TODO
+
+### Coding Part B (per person)
+
+**Gian:** a person's own statement outranks what others say about them; the citation verdict «by
+rules» for the rule routes; `fixed` slots for a birthday. What changed and why, the files, the
+before / after per question type, what got worse and the run files:
+[docs/gian/fixes.md](docs/gian/fixes.md).
+
+**Cyril: TODO.** Same four points.
+
+**Filipp: TODO.** Same four points.
+
 ## Setup
 
 You need [uv](https://docs.astral.sh/uv/), Python 3.11+ and a Rust toolchain
