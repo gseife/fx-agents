@@ -34,6 +34,10 @@ closed slot dr#holdsMemory.
 closed slot dr#blocked.
 closed slot dr#negative.
 closed slot dr#basis.
+closed slot dr#doubted.
+closed slot dr#question.
+closed slot dr#negated.
+closed slot dr#hedged.
 
 // ---- accept: known person · slot in schema · quote found · the quote states the fact (and a message that was
 // not forgotten) ----
@@ -80,8 +84,18 @@ closed slot dr#basis.
 ?M1[dr#conflicted -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1; dr#validFrom -> ?T]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2; dr#validFrom -> ?T]
     AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?M1 != ?M2.
+// ---- doubt: a newer statement on a one-value slot whose quote does not hold its value ("I moved to Aarau last week"
+// filed as "aaru") cannot replace the older value, but it shows that the older value may be outdated. The older value
+// is then no longer current, so the memory says unknown instead of a stale value. Questions, negations and hedges
+// state no new value and raise no doubt. ----
+?M[dr#doubted -> true] <- ?M:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1] AND ?S[dr#functional -> true]
+    AND ?X[dr#name -> ?N] AND ?S[dr#name -> ?SN]
+    AND ?P:dr#Proposal[dr#of -> ?U; dr#subjectText -> ?N; dr#slotText -> ?SN; dr#valueInQuote -> false; dr#activeSource -> true]
+    AND ?U:dr#Utterance[dr#saidAt -> ?T2] AND ?T1 < ?T2
+    AND NOT ?P[dr#question -> true] AND NOT ?P[dr#negated -> true] AND NOT ?P[dr#hedged -> true].
 // ---- current view: one rule per slot in profile.fx reads the current memories ----
-?M[dr#current -> true] <- ?M:dr#Memory AND NOT ?M[dr#superseded -> true] AND NOT ?M[dr#conflicted -> true].
+?M[dr#current -> true] <- ?M:dr#Memory AND NOT ?M[dr#superseded -> true] AND NOT ?M[dr#conflicted -> true]
+    AND NOT ?M[dr#doubted -> true].
 ?X[dr#needsClarification -> ?S] <- ?M:dr#Memory[dr#conflicted -> true; dr#about -> ?X; dr#slot -> ?S]
     AND NOT ?M[dr#superseded -> true].
 // ---- derived (reminder, gift idea, ages: they need today, dr#clock) are rules of the profile ----

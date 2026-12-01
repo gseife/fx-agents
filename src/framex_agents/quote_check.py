@@ -37,7 +37,7 @@ _NEGATION = re.compile(r"\b(?:not|never|nothing|nobody|no one|neither|nor|cannot
                        r"nicht|nie|niemals|nichts|niemand|kein\w*)\b|n['’]t\b", re.IGNORECASE)
 _HEDGE = re.compile(r"\b(?:might|maybe|perhaps|possibly|probably|presumably|supposedly|apparently|someday|one day|"
                     r"i think|i guess|i suppose|i believe|i assume|i suspect|i doubt|i wonder|not sure|unsure|wish|"
-                    r"plan(?:s|ned|ning)? to|want(?:s|ed)? to|would like to|hope(?:s|d)? to|gonna|"
+                    r"plan(?:s|ned|ning)? to|planning (?:a|an|on)|want(?:s|ed)? to|would like to|hope(?:s|d)? to|gonna|"
                     r"going to (?:move|live|work|stay|start|quit|leave|become|be|marry|change|switch|buy|get|have)|"
                     r"vielleicht|wahrscheinlich|eventuell|möglicherweise|vermutlich|angeblich|irgendwann|"
                     r"ich glaube|glaube ich|ich denke|denke ich|ich vermute|ich nehme an|plane|würde|würden|könnte|"
@@ -48,6 +48,7 @@ _TELLING = re.compile(r"\b(?:want(?:s|ed)?|would like|plan(?:s|ned|ning)?|hope(?
                       r"(?:tell|say|let you know|remember|note|mention|inform|share|add)\b", re.IGNORECASE)
 _REMEMBER = re.compile(r"\b(?:remember|note|keep in mind|write down|save|store|merk\w*|notier\w*|speicher\w*)\b",
                        re.IGNORECASE)
+_PRONOUN = re.compile(r"^\W*(?:i|i['’]m|me|my|we|we['’]re|our|ich|mein\w*|wir)\W*$", re.IGNORECASE)
 _INTERROGATIVE = re.compile(r"^\W*(?:is|are|am|was|were|do|does|did|can|could|will|would|should|shall|has|have|had|"
                             r"isn't|aren't|doesn't|don't|didn't|who|what|where|when|why|how|which|whose|ist|sind|war|"
                             r"waren|hat|haben|kann|kannst|können|wird|wo|was|wer|wann|warum|wieso|weshalb|wie|welche|"
@@ -204,5 +205,10 @@ def measure(text, quote, value, *, identifier=False):
         # "I live in Zurich, do you know a dentist?" states first and asks after.
         if max(holding) < len(clauses) - 1 and last_words > 3 and not _INTERROGATIVE.search(text[clauses[first][0]:clauses[first][1]]):
             asks = False
-    return {"wholeWords": whole, "valueInQuote": value_in_quote(value, quote, identifier=identifier),
-            "question": asks, "negated": negated, "hedged": hedged}
+    in_quote = value_in_quote(value, quote, identifier=identifier)
+    if in_quote is False and _PRONOUN.match(quote):
+        # A quote of just "I" points at the speaker's own statement: the value must stand in the clause it points at
+        # ("I'm based in Sion these days"), not anywhere in the message.
+        a, b = next(((a, b) for a, b in clauses if a <= start < b), (s_start, s_end))
+        in_quote = value_in_quote(value, text[a:b], identifier=identifier)
+    return {"wholeWords": whole, "valueInQuote": in_quote, "question": asks, "negated": negated, "hedged": hedged}

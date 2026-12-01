@@ -30,7 +30,8 @@ The rules in short:
   that was not forgotten. The quote must also state the fact: it keeps whole words, it holds the value, and its
   sentence does not ask, negate or hedge it ("maybe", "might", "I think", "if"; a hedge passes only as an
   assumption, and a negation passes on `dislikes`). See [the quote check](improvement-quote-check.md).
-- **Single slots:** on a `single` slot, the later date wins.
+- **Single slots:** on a `single` slot, the later date wins. A later statement whose quote does not hold its value
+  wins nothing, but it puts the older value in doubt: the memory then says unknown instead of a stale value.
 - **Conflicts:** two different values with the same date are a conflict, and neither value
   counts until a later message settles it. (Your own requests are dated to the moment, so two
   requests are two dates; messages entered with a day can share one.)

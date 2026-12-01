@@ -25,7 +25,12 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(flags("Can you summarise notes.txt?", "s", "paris")["valueInQuote"], False)
         self.assertEqual(flags("Can you summarise notes.txt?", "s", "paris")["wholeWords"], False)
         self.assertEqual(flags("I have two daughters: Mia and Lina.", "Mia", "bern")["valueInQuote"], False)
-        self.assertEqual(flags("I'm based in Sion these days.", "I", "sion")["valueInQuote"], False)
+        self.assertEqual(flags("I have two daughters: Mia and Lina.", "I", "bern")["valueInQuote"], False)
+
+    def test_a_quote_of_just_i_points_at_its_clause(self):
+        self.assertTrue(flags("I'm based in Sion these days.", "I", "sion")["valueInQuote"])
+        self.assertFalse(flags("I like jazz, and Bob lives in Basel.", "I", "basel")["valueInQuote"])
+        self.assertTrue(flags("I'm planning a trip to Tbilisi.", "I", "tbilisi")["hedged"])
 
     def test_spelling_case_accents_and_endings_still_match(self):
         for text, quote, value in (("I live in Baden.", "I live in Baden", "baden"),
@@ -158,6 +163,15 @@ class RuleTests(unittest.TestCase):
         # "Partnerin" describes "mit Sara zusammen"; such slots (dreamrag.ABSTRACTIVE) are not compared with the quote.
         self.assertTrue(self.say("Ich bin mit Sara zusammen.", "sara", "relation", "Partnerin", "bin mit Sara zusammen")["accepted"])
         self.assertFalse(self.say("Ist Mia meine Tochter?", "mia", "relation", "Tochter", "Mia meine Tochter")["accepted"])
+
+    def test_a_misquoted_newer_statement_leaves_the_older_value_in_doubt(self):
+        self.assertTrue(self.say("I live in Zurich.", "me", "lives_in", "zurich", "I live in Zurich")["accepted"])
+        self.assertFalse(self.say("I might move to Geneva.", "me", "lives_in", "geneva", "move to Geneva")["accepted"])
+        self.assertEqual(self.people(), {"me": {"lives_in": ["zurich"]}})  # a plan raises no doubt
+        self.assertFalse(self.say("I moved to Aarau last week.", "me", "lives_in", "aaru", "I moved to Aarau last week")["accepted"])
+        self.assertEqual(self.people(), {})  # unknown instead of the stale zurich
+        self.assertTrue(self.say("I live in Aarau now.", "me", "lives_in", "aarau", "I live in Aarau now")["accepted"])
+        self.assertEqual(self.people(), {"me": {"lives_in": ["aarau"]}})
 
     def test_the_journal_states_what_python_measured(self):
         self.say("Please summarise notes.txt.", "me", "lives_in", "paris", "s")
