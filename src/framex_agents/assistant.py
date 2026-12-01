@@ -554,8 +554,16 @@ def create_assistant(db, goal, binary, workspace, *, allow_write=False, steps=12
     if dialogue_version != dialogue.LEGACY and (with_reports or config.get("allow_variants") or config.get("unread_inputs")):
         # Ruling R22: only tasks with these features fingerprint invalid contract proposals and stall on a repeat.
         config["contract_stall"] = grounding.CONTRACT_STALL_VERSION
+    if with_dreamrag:
+        from configs.memory import load_memory_config
+
+        config["memory"]["recall"] = load_memory_config().model_dump()
     config_hash = hashlib.sha256(encode(config).encode()).hexdigest()
     policy = POLICY.read_text()
+    if with_dreamrag:
+        from .dreamrag_recall import gate
+
+        policy = gate(policy)
     if config.get("commands"):
         from . import commands
         policy = commands.gate(policy)

@@ -447,5 +447,8 @@ def answer(db, profile, question, binary, provider, *, request=None, task=None, 
         with open_router(binary, mem, fallback=stored.get("fallback", "strict")) as raw_router:
             answer_question(mem, Timed(raw_router), question, it, call, today=dreamrag.today(),
                             derived=set(stored.get("derived", {})), search=search, record=record)
+    from . import dreamrag_capacity
+
+    dreamrag_capacity.record_answer_usage(db, profile, task or f"memory_ask_{uuid.uuid4().hex}", record, claims, evidence)
     record["version"] = VERSION
     return record

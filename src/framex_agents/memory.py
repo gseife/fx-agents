@@ -9,7 +9,7 @@ import uuid
 from framex import Client
 from framex.tools import decode, literal
 
-from . import dreamrag
+from . import dreamrag, dreamrag_capacity, dreamrag_recall
 
 VERSION = "praxis-memory-1"
 POLICY = Path(__file__).parent / "policies/memory.fx"
@@ -285,6 +285,22 @@ def recall(db, task, call, binding, binary, record=False):
                 db.execute("RELEASE dream")
         view, evidence = project(db, binding, binary, goal[0] if goal and rag else None, task)
         identifier = "view_" + uuid.uuid4().hex
+        conflict_details_omitted = False
+        if rag:
+            settings = binding.get("recall")
+            if settings is None:
+                if len(encode(view).encode()) > 65536:
+                    raise ValueError("selected memory exceeds 64 KiB; choose fewer slots")
+            elif goal:
+                full_view = view
+                ranked = dreamrag_recall.rank(view, goal[0], evidence["step_orders"])
+                view, used, conflict_details_omitted = dreamrag_recall.select(
+                    view, ranked, identifier, settings["max_full_view_bytes"], settings["top_k"],
+                    superseded=evidence["superseded"])
+                if view is not full_view:
+                    evidence["full_view"] = full_view
+                dreamrag_capacity.record_usage(db, binding["profile"], task, used)
+                evidence["relevant_usage_groups"] = sorted(group for group in used if not group.startswith("episode:"))
         db.execute("INSERT INTO memory_views VALUES(?,?,?,?,?,?,?)", (
             identifier, binding["profile"], view["revision"], task, call, encode(view), encode(evidence)))
         db.commit()
@@ -295,8 +311,14 @@ def recall(db, task, call, binding, binary, record=False):
         dreamrag.export(db, binding["profile"], binary)
     conflicts = ([f'{c["about"]} {c["slot"]}' for c in view["clarify"]] if "clarify" in view else
                  [key for key, state in view["states"].items() if state == "conflict"])
-    return {"snapshot": identifier, "revision": view["revision"], "needsClarification": bool(conflicts),
-            "question": "Please clarify the conflicting memory values for: " + ", ".join(conflicts) if conflicts else "No memory conflict."}, {
+    question = "Please clarify the conflicting memory values for: " + ", ".join(conflicts) if conflicts else "No memory conflict."
+    receipt = {"snapshot": identifier, "revision": view["revision"], "needsClarification": bool(conflicts), "question": question}
+    if rag and binding.get("recall"):
+        receipt["conflictDetailsOmitted"] = conflict_details_omitted
+    if conflict_details_omitted:
+        receipt.update(needsClarification=True,
+                       question=f"Please clarify the conflicting memory values in task {task}, snapshot {identifier}.")
+    return receipt, {
         "mode": "native memory projection", "policy_sha256": view["policy_sha256"], "program_sha256": evidence["program_sha256"]}
 
 
@@ -317,13 +339,11 @@ def remember(db, task_row, call, binding, parameters, binary, about=None, basis=
             spec = json.loads(profile["schema_json"]).get("relations", {}).get(key, {})
             if spec.get("range") and not dreamrag.is_thing(value):
                 raise Refused(f"{key} links to a thing: give its identifier (such as acme), not text")
-        # A dream's archive does not count: dreaming frees room in a DreamRAG memory.
-        count = db.execute("SELECT COUNT(*) FROM memory_claims c JOIN memory_sources s ON c.source=s.id WHERE s.profile=?"
-                           + (" AND c.id NOT IN (SELECT id FROM dreamrag_archive WHERE profile=s.profile)" if rag else ""),
-                           (binding["profile"],)).fetchone()[0]
-        limit = dreamrag.MAX_CLAIMS if rag else MAX_CLAIMS
-        if count >= limit:
-            raise Refused(f"memory profile has reached its {limit}-claim bound")
+        if not rag:
+            count = db.execute("SELECT COUNT(*) FROM memory_claims c JOIN memory_sources s ON c.source=s.id "
+                               "WHERE s.profile=?", (binding["profile"],)).fetchone()[0]
+            if count >= MAX_CLAIMS:
+                raise Refused(f"memory profile has reached its {MAX_CLAIMS}-claim bound")
         revision = profile["revision"] + 1
         source_id, _ = _source(db, binding["profile"], task_row["id"], task_row["goal"], revision)
         claim_id = "claim_" + uuid.uuid4().hex
@@ -332,15 +352,20 @@ def remember(db, task_row, call, binding, parameters, binary, about=None, basis=
         if rag:
             db.execute("INSERT INTO dreamrag_claims (id, about, basis) VALUES(?,?,?)", (claim_id, about, basis))
         db.execute("UPDATE memory_profiles SET revision=? WHERE name=?", (revision, binding["profile"]))
-        view, evidence = project(db, binding, binary)
+        projection = bind(db, binding["profile"], None, binary) if rag else binding
+        view, evidence = project(db, projection, binary)
         accepted = claim_id in evidence["accepted"]
         rejection = "; ".join(r["reason"] for r in evidence["rejections"] if r["claim"] == claim_id)
         result = {"claim": claim_id, "source": source_id, "key": key, "accepted": accepted,
                   "revision": revision, "reason": rejection or "Quote-supported user proposal admitted by native policy."}
+        changes = {}
         if rag:
             result["reason"] = rejection or "Accepted by the DreamRAG rules."
+            if accepted:
+                group = dreamrag_recall.fact_group(about, key)
+                changes["capacity"] = dreamrag_capacity.rebalance(db, binding["profile"], evidence, group, revision)
         db.execute("INSERT INTO memory_changes VALUES(?,?,?,?,?,?)", (
-            binding["profile"], revision, task_row["id"], "proposal", encode(result), time.time()))
+            binding["profile"], revision, task_row["id"], "proposal", encode(result | changes), time.time()))
         db.commit()
     except BaseException:
         db.rollback()
@@ -371,11 +396,6 @@ def remember_step(db, task_row, call, binding, parameters, binary):
     db.execute("BEGIN IMMEDIATE")
     try:
         profile = check_revision(db, task_row["id"], binding, binary)
-        count = db.execute("SELECT COUNT(*) FROM dreamrag_steps t JOIN memory_sources s ON t.source=s.id WHERE s.profile=? "
-                           "AND t.id NOT IN (SELECT id FROM dreamrag_archive WHERE profile=s.profile)",
-                           (binding["profile"],)).fetchone()[0]
-        if count >= dreamrag.MAX_STEPS:
-            raise Refused(f"memory profile has reached its {dreamrag.MAX_STEPS}-step bound")
         revision = profile["revision"] + 1
         source_id, _ = _source(db, binding["profile"], task_row["id"], task_row["goal"], revision)
         step_id = "step_" + uuid.uuid4().hex
@@ -389,8 +409,12 @@ def remember_step(db, task_row, call, binding, parameters, binary):
         result = {"step": step_id, "source": source_id, "procedure": procedure, "number": number, "accepted": accepted,
                   "revision": revision, "reason": rejection or "Accepted by the DreamRAG rules.",
                   "current": json.dumps(view.get("procedures", {}).get(procedure, {}), ensure_ascii=False)}
+        changes = {}
+        if accepted:
+            group = dreamrag_recall.procedure_group(procedure)
+            changes["capacity"] = dreamrag_capacity.rebalance(db, binding["profile"], evidence, group, revision)
         db.execute("INSERT INTO memory_changes VALUES(?,?,?,?,?,?)", (
-            binding["profile"], revision, task_row["id"], "proposal", encode(result), time.time()))
+            binding["profile"], revision, task_row["id"], "proposal", encode(result | changes), time.time()))
         db.commit()
     except BaseException:
         db.rollback()

@@ -550,7 +550,7 @@ class Service:
 
     def memories(self, owner):
         """The owner's memory profiles as the model sees them, with every proposal and the rules' decision."""
-        from . import memory, dreamrag, memory_rules
+        from . import memory, dreamrag, dreamrag_capacity, memory_rules
         scope, listed = self.principals[owner], []
         with self.connect() as db:
             for name in scope["memories"]:
@@ -569,7 +569,8 @@ class Service:
                                "flogic": ({"view.fx": dreamrag.view_source(view), **evidence["files"]} if rag
                                           else {"program.fx": evidence["program"]}),
                                # Rules the agent drafted (pending) and those the owner applied (memory_rules.py).
-                               **({"rules": {"pending": memory_rules.listing(db, name), "approved": memory_rules.approved(
+                               **({"capacity": dreamrag_capacity.describe(db, name),
+                                   "rules": {"pending": memory_rules.listing(db, name), "approved": memory_rules.approved(
                                    json.loads(memory.profile_row(db, name, self.binary)["schema_json"])),
                                    "writable": bool(scope.get("allow_memory_write"))}} if rag else {})})
         return {"memories": listed, "default": scope.get("memory_default")}

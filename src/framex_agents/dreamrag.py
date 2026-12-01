@@ -35,7 +35,7 @@ POLICY = Path(__file__).parent / "policies/dreamrag.fx"
 MAX_PEOPLE = 16
 MAX_SLOTS = 32
 TYPE = r"[A-Z][A-Za-z0-9]{0,31}"  # an entity type such as Person or Organization
-MAX_CLAIMS = 256  # proposals per DreamRAG profile, forgotten ones included
+MAX_CLAIMS = 256  # active fact proposal capacity per profile
 OPEN = "open"  # people: any person a proposal names (a lowercase identifier) instead of a fixed list
 SLOT = r"[a-z][a-z0-9_]{0,47}"
 # A thing is named by its own identifier in F-Logic (zurich, me, lina), so a
@@ -43,7 +43,7 @@ SLOT = r"[a-z][a-z0-9_]{0,47}"
 RESERVED = {"not", "and", "or", "true", "false", "world", "open", "closed", "class", "slot", "expect", "import",
             "module", "prefix", "declare", "external", "annotate", "in", "using", "with", "extends", "unknown"}
 GENERATED = re.compile(r"(claim|source|task|ingest|view|step|episode|dream)_")
-MAX_STEPS = 128  # step proposals per profile
+MAX_STEPS = 128  # active procedure step capacity per profile
 MAX_EPISODES = 128  # episode proposals per profile
 MAX_UTTERANCES = 512  # requests a task's recall records as utterances; beyond it only remembering adds one
 
@@ -75,6 +75,9 @@ def incidental_gate(policy):
 
 
 def tables(db):
+    from . import dreamrag_capacity
+
+    dreamrag_capacity.tables(db)
     names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if "memory_lite_claims" in names and "dreamrag_claims" not in names:
         db.execute("ALTER TABLE memory_lite_claims RENAME TO dreamrag_claims")  # a database from before the upgrade
@@ -338,7 +341,7 @@ def vectors(db, profile, spoken, provider=None):
 
 
 def steps(db, profile):
-    return [dict(row) for row in db.execute("""SELECT t.* FROM dreamrag_steps t JOIN memory_sources s ON t.source=s.id
+    return [dict(row) for row in db.execute("""SELECT t.*, s.source_order FROM dreamrag_steps t JOIN memory_sources s ON t.source=s.id
         WHERE s.profile=? ORDER BY s.source_order, t.rowid""", (profile,))]
 
 
@@ -470,13 +473,12 @@ def project(db, binding, profile_row, binary, request=None, task=None, night=Non
     gone = archived(db, profile)
     every = [row for row in rows(db, profile) if row["key"] in keys or row["key"] not in stored["keys"]]
     claims = [row for row in every if row["id"] not in gone]
-    procedure_steps = [row for row in steps(db, profile) if row["id"] not in gone]
+    all_steps = steps(db, profile)
+    procedure_steps = [row for row in all_steps if row["id"] not in gone]
     proposed = [row for row in episodes(db, profile) if row["id"] not in gone]
     spoken = utterances(db, profile)
     derived = stored.get("derived", {})
     day = today() if derived else None  # time facts only for profiles whose rules derive from them
-    if len(claims) > MAX_CLAIMS:
-        raise ValueError("memory projection exceeds the bounded claim limit")
     sensitive = stored.get("sensitive", [])
     relations = stored.get("relations", {})
     persons = named(claims, relations, proposed, [u["speaker"] for u in spoken]) if stored["people"] == OPEN \
@@ -489,7 +491,7 @@ def project(db, binding, profile_row, binary, request=None, task=None, night=Non
                                           procedure_steps=procedure_steps, proposed_episodes=proposed,
                                           open_procedures=open_procedures)}
     if gone:
-        files["archive.fx"] = archive_source(gone, every, steps(db, profile), episodes(db, profile), spoken)
+        files["archive.fx"] = archive_source(gone, every, all_steps, episodes(db, profile), spoken)
     program = "\n".join(files.values())
     night_facts = (f"dr#night[dr#newUtterances -> {len(night['new'])}; dr#quietMinutes -> {int(night['quiet'])}].\n"
                    + "".join(f"{u['uid']}[dr#pending -> true].\n" for u in spoken if u["source"] in night["new"])
@@ -582,8 +584,12 @@ def project(db, binding, profile_row, binary, request=None, task=None, night=Non
                 "archive_reasons": archive_reasons(db, profile) if gone else {},
                 "dream_due": due, "dream_input": sorted(dream_input),
                 "uids": {u["source"]: u["uid"] for u in spoken}, "withheld": sorted(withheld)}
-    if len(json.dumps(view, ensure_ascii=False).encode()) > 65536:
-        raise ValueError("selected memory exceeds 64 KiB; choose fewer slots")
+    step_orders = {}
+    for step in procedure_steps:
+        if step["id"] in steps_current:
+            name = step["procedure"]
+            step_orders[name] = max(step_orders.get(name, 0), step["source_order"])
+    evidence.update(step_orders=step_orders, derived_slots=sorted(derived))
     return view, evidence
 
 
@@ -748,7 +754,9 @@ def export(db, profile, binary):
         "SELECT payload, json_extract(payload, '$.source') AS source FROM memory_changes WHERE profile=? AND kind='withdrawal' "
         "ORDER BY revision", (profile,))]
     (target / "forgotten.txt").write_text("".join(line + "\n" for line in forgotten), encoding="utf-8")
-    shown = {"view": view, "rejections": evidence["rejections"], "superseded": evidence["superseded"]}
+    from . import dreamrag_capacity
+    shown = {"view": view, "rejections": evidence["rejections"], "superseded": evidence["superseded"],
+             "capacity": dreamrag_capacity.describe(db, profile)}
     (target / "view.json").write_text(encode(shown) + "\n", encoding="utf-8")
     (target / "report.md").write_text(report(rows(db, profile), view, evidence), encoding="utf-8")
     slot = binding["keys"][0]
