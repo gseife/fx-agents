@@ -102,6 +102,27 @@ Use `--out DIR` to keep your before and after runs apart.
 Each answer is graded deterministically (`grade.py`, no model judge): **correct**, **abstained** (the memory
 said unknown or conflict) or **wrong**. An honest «unknown» and a wrong answer are different failures.
 
+### Known error in the provided datasets: a birthday that changes
+
+A birthday cannot change, but the generator gives 6 people a second, different birthday: to have upcoming
+birthdays for the gift questions, `endgame()` (`dataset.py`, `set_birthday(..., by=self.other(person))`)
+assigns a December date without checking whether the person already has one. The gold answers then take the
+later date.
+
+| Dataset | Person | First birthday (who said it) | Second birthday (who said it) |
+|---|---|---|---|
+| M | fatima | 2026-02-19 (fatima, u106) | 2026-12-10 (paula, u595) |
+| M | alice | 2026-08-01 (tara, u251) | 2026-12-12 (hanna, u581) |
+| L | chiara | 2026-10-09 (chiara, u572) | 2026-12-17 (karim, u5993) |
+| L | bob | 2026-06-23 (adrian, u1099) | 2026-12-12 (gian, u6001) |
+| L | britta | 2026-10-22 (britta, u1208) | 2026-12-21 (jonas, u5999) |
+| L | vito | 2026-05-01 (cyril, u2168) | 2026-12-24 (fabio, u5991) |
+
+This is an error in the data, not in the memory. The memory treats `birthday` as a **fixed** slot (it cannot
+change): a person's own date outranks what others say, and two others who disagree are a conflict. So it
+answers these gift questions with the person's own (past) birthday or abstains, and the grader counts that
+against it. The data is kept as provided so the runs stay comparable with the other teams'.
+
 ## Where the System overview lives in the code
 
 | Box | Where |
