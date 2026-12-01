@@ -134,8 +134,8 @@ def schema(people, keys, extension="", derived=None, descriptions=None, sensitiv
     for key, cardinality in keys.items():
         if not isinstance(key, str) or not re.fullmatch(SLOT, key):
             raise ValueError("slots must be lowercase identifiers with underscores, such as lives_in")
-        if cardinality not in {"single", "many"}:
-            raise ValueError("memory cardinality must be single or many")
+        if cardinality not in {"single", "many", "fixed"}:  # fixed: one value that never changes, such as a birthday
+            raise ValueError("memory cardinality must be single, many or fixed")
     if not isinstance(extension, str) or len(extension.encode()) > 16384:
         raise ValueError("the rule extension is limited to 16 KiB")
     stored = {"kind": KIND, "people": people, "keys": keys, "extension": extension}
@@ -200,7 +200,8 @@ def profile_source(stored):
         lines.append("// People: open. Every person a proposal names is a dr#Person; journal.fx states them.")
     else:
         lines += [f"{p}:dr#Person[dr#name -> {literal(p)}]." for p in stored["people"]]
-    lines += [f"slot#{k}:dr#Slot[dr#name -> {literal(k)}; dr#functional -> {literal(c == 'single')}]."
+    lines += [f"slot#{k}:dr#Slot[dr#name -> {literal(k)}; dr#functional -> {literal(c in ('single', 'fixed'))}"
+              + ("; dr#fixed -> true" if c == "fixed" else "") + "]."
               for k, c in stored["keys"].items()]
     lines.append("// What the router's exact route can answer: every stored and derived slot.")
     lines += [f"view#{k}:dr#ViewSlot[dr#name -> {literal(k)}]." for k in [*stored["keys"], *stored.get("derived", {})]]

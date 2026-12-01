@@ -869,7 +869,7 @@ def main():
     memory_commands = memory_parser.add_subparsers(dest="memory_command", required=True)
     memory_init = memory_commands.add_parser("init")
     memory_init.add_argument("profile")
-    memory_init.add_argument("--key", action="append", default=[], help="NAME=single or NAME=many")
+    memory_init.add_argument("--key", action="append", default=[], help="NAME=single, NAME=many or (dreamrag) NAME=fixed: one value that never changes, such as a birthday")
     memory_init.add_argument("--profile-json", type=Path,
                              help="dreamrag: the whole profile as JSON (keys, relations, descriptions, derived, sensitive)")
     memory_init.add_argument("--kind", choices=["classic", "dreamrag", "dreamrag-lite"], default="classic",
@@ -1075,7 +1075,7 @@ def main():
                         for entry in args.key:
                             key, separator, cardinality = entry.partition("=")
                             if not separator or key in schema:
-                                raise ValueError("supply distinct memory keys as NAME=single or NAME=many")
+                                raise ValueError("supply distinct memory keys as NAME=single, NAME=many or NAME=fixed")
                             schema[key] = cardinality
                         if args.kind in ("dreamrag", "dreamrag-lite"):
                             if args.open_people and args.person:

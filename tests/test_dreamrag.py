@@ -782,6 +782,22 @@ class DiagramTests(unittest.TestCase):
         basel = next(r for r in dreamrag.rows(self.db, "group") if r["value"] == "Basel")
         self.assertEqual(dreamrag.verdicts(evidence)(basel)[0], "outranked")
 
+    def test_a_fixed_slot_cannot_change(self):
+        memory.initialize(self.db, "dates", {"kind": "dreamrag", "people": ["alice", "bob", "dana"],
+                                             "keys": {"birthday": "fixed"}}, BINARY)
+        def say(text, speaker, date, value):
+            FakeModel.replies.append({"rows": [{"subject": "dana", "slot": "birthday", "value": value, "quote": text.rstrip(".")}]})
+            dreamrag_pipeline.remember_message(self.db, "dates", text, BINARY, {"model": "test"}, speaker=speaker, said=date)
+        def view():
+            return memory.project(self.db, memory.bind(self.db, "dates", None, BINARY), BINARY)[0]
+        say("Dana's birthday is on 3 March.", "bob", "2026-01-10", "03-03")
+        say("Dana's birthday is on 5 March.", "alice", "2026-02-10", "03-05")
+        self.assertEqual((view()["people"], view()["clarify"]), ({}, [{"about": "dana", "slot": "birthday"}]))  # no update: a conflict
+        say("My birthday is on 4 March.", "dana", "2026-03-01", "03-04")
+        self.assertEqual((view()["people"]["dana"], view()["clarify"]), ({"birthday": ["03-04"]}, []))  # her own word settles it
+        say("Sorry, my birthday is on 14 March.", "dana", "2026-03-02", "03-14")
+        self.assertEqual(view()["people"]["dana"], {"birthday": ["03-14"]})  # a later self-report corrects
+
     def test_procedures_versions_unclear_and_gaps(self):
         step = lambda k, t, q: {"kind": "step", "procedure": "renew_permit", "position": k, "text": t, "quote": q}
         self.say("To renew the permit, first fill in the form, then pay the fee.", "alice", "2026-09-01",

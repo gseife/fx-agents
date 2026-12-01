@@ -6,10 +6,10 @@
 //
 // bench.py composes further rule files with --rules and takes a copy of the memory rules with --memory.
 
-// Slots: three hold one current value, likes holds a list.
+// Slots: three hold one current value, likes holds a list. A birthday cannot change (fixed).
 slot#livesIn:dr#Slot[dr#name -> "livesIn"; dr#functional -> true].
 slot#worksAt:dr#Slot[dr#name -> "worksAt"; dr#functional -> true].
-slot#birthday:dr#Slot[dr#name -> "birthday"; dr#functional -> true].
+slot#birthday:dr#Slot[dr#name -> "birthday"; dr#functional -> true; dr#fixed -> true].
 slot#likes:dr#Slot[dr#name -> "likes"; dr#functional -> false].
 closed class dr#Place.
 

@@ -24,6 +24,7 @@ closed slot dr#detailInQuote.
 closed slot dr#ownStory.
 closed slot dr#activeSource.
 closed slot dr#selfReport.
+closed slot dr#fixed.
 closed slot dr#superseded.
 closed slot dr#outranked.
 closed slot dr#conflicted.
@@ -51,10 +52,12 @@ closed slot dr#holdsMemory.
 // ---- self-report: what a person says about themselves outranks what others say about them ----
 ?M[dr#selfReport -> true] <- ?M:dr#Memory[dr#about -> ?X; dr#saidBy -> ?X].
 // ---- supersede: on a one-value slot the later date wins, also when it repeats the value, so a
-// clarification settles an earlier conflict. Only a self-report replaces a self-report ----
+// clarification settles an earlier conflict. Only a self-report replaces a self-report. A fixed slot
+// (a birthday) cannot change: there a later claim of others is no update, only a later self-report
+// (a correction) replaces ----
 ?M1[dr#superseded -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T2]
-    AND ?S[dr#functional -> true] AND ?T1 < ?T2 AND NOT ?M1[dr#selfReport -> true].
+    AND ?S[dr#functional -> true] AND ?T1 < ?T2 AND NOT ?M1[dr#selfReport -> true] AND NOT ?S[dr#fixed -> true].
 ?M1[dr#superseded -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T2; dr#selfReport -> true]
     AND ?S[dr#functional -> true] AND ?T1 < ?T2.
@@ -78,6 +81,12 @@ closed slot dr#holdsMemory.
 ?M1[dr#conflicted -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1; dr#validFrom -> ?T]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2; dr#validFrom -> ?T]
     AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?M1 != ?M2
+    AND NOT ?M1[dr#selfReport -> true] AND NOT ?M2[dr#selfReport -> true]
+    AND NOT ?M1[dr#outranked -> true] AND NOT ?M2[dr#outranked -> true].
+// On a fixed slot two others who disagree conflict on any dates, since the value cannot have changed.
+?M1[dr#conflicted -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1]
+    AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2]
+    AND ?S[dr#fixed -> true] AND ?V1 != ?V2 AND ?M1 != ?M2
     AND NOT ?M1[dr#selfReport -> true] AND NOT ?M2[dr#selfReport -> true]
     AND NOT ?M1[dr#outranked -> true] AND NOT ?M2[dr#outranked -> true].
 // ---- current view: one rule per slot in profile.fx reads the current memories ----

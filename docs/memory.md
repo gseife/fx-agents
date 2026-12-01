@@ -29,6 +29,9 @@ The rules in short:
 - **Accepting a proposal:** it needs a verbatim quote, a known person or slot, and a message
   that was not forgotten.
 - **Single slots:** on a `single` slot, the later date wins.
+- **Fixed slots (DreamRAG):** a `fixed` slot (`--key birthday=fixed`) holds one value that cannot change,
+  such as a birthday. A later claim is no update: two others who disagree are a conflict on any dates, and
+  only the person's own later statement (a correction) replaces their earlier one.
 - **Self-reports:** what a person says about themselves outranks what others say about them. A
   claim of someone else on the same day does not count; a later one does not replace the
   self-report either, but the answer names it as a newer claim, with who said it and when. Only a
