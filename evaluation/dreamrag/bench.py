@@ -129,7 +129,7 @@ def summarise(records, build):
         "framex_ms_median": round(statistics.median([r.get("framex_ms") or 0 for r in graded]), 2) if graded else None,
         "context_tokens_median": statistics.median([r["context_tokens"] for r in graded if r.get("context_tokens")])
         if any(r.get("context_tokens") for r in graded) else None,
-        "citations": {v: sum(r.get("citation") == v for r in graded) for v in ("accepted", "rejected", "none")},
+        "citations": {v: sum(r.get("citation") == v for r in graded) for v in ("accepted", "rejected", "none", "by rules")},
         "routes": {k: sum(r.get("route") == k for r in graded) for k in sorted({str(r.get("route")) for r in graded})},
         "errors": sum(r.get("status") == "error" for r in graded),
     }
@@ -239,9 +239,10 @@ def cmd_report(args):
         rows.append((data["dataset"]["size"], c["strategy"], c["model"].split("/")[-1], s["correct"], s["abstained"],
                      s["wrong"], s["graded"], s["cost_per_question_usd"], s["build_cost_usd"],
                      s["model_latency_ms_median"], s["framex_ms_median"], s["context_tokens_median"],
-                     "{accepted} / {rejected} / {none}".format(**s["citations"]), Path(path).name))
+                     " / ".join(str(s["citations"].get(v, "–")) for v in ("accepted", "rejected", "none", "by rules")),
+                     Path(path).name))
     print("| size | strategy | model | correct | abstained | wrong | n | USD/question | build USD | model ms (median) "
-          "| FrameX ms (median) | context tokens (median) | citations accepted / rejected / none | run |")
+          "| FrameX ms (median) | context tokens (median) | citations accepted / rejected / none / by rules | run |")
     print("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for r in sorted(rows):
         print("| " + " | ".join("–" if v is None else (f"{v:.5f}" if isinstance(v, float) and v < 1 else str(v))

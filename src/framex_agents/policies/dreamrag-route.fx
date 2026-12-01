@@ -11,7 +11,7 @@ world open.
 closed class dr#ViewSlot.
 closed slot dr#episodic. closed slot dr#hasPrimary. closed slot dr#clarify. closed slot dr#stepsFound.
 closed slot dr#procUnclear. closed slot dr#episodesFound. closed slot dr#hasEpisode.
-closed slot dr#shown. closed slot dr#citesSome. closed slot dr#hasUncited.
+closed slot dr#shown. closed slot dr#citesSome. closed slot dr#hasUncited. closed slot dr#byRules.
 
 // ---- Routes ----
 // Route 1 · exact: if the question names a known person and slot.
@@ -48,10 +48,15 @@ closed slot dr#shown. closed slot dr#citesSome. closed slot dr#hasUncited.
 ?Q[dr#outcome -> "unknown"] <- ?Q[dr#route -> "episodes"] AND NOT ?Q[dr#episodesFound -> true] AND NOT dr#config[dr#episodic -> true].
 ?Q[dr#outcome -> "unknown"] <- ?Q[dr#route -> "none"].
 
-// ---- ⑥ Citation check: was every cited line shown to the model? The verdict is recorded with the answer ----
+// ---- ⑥ Citation check: was every cited line shown to the model? The verdict is recorded with the answer.
+// The rule routes (exact, steps, episodes) cite only what the rules or the host picked, so there is nothing
+// to check: their verdict is "by rules". A fallback answer comes from search and is checked ----
+?A[dr#byRules -> true] <- ?A:dr#Answer[dr#answers -> ?Q] AND ?Q[dr#route -> ?R; dr#outcome -> ?O]
+    AND ?O != "fallback" AND (?R = "exact" OR ?R = "steps" OR ?R = "episodes").
 ?A[dr#citesSome -> true] <- ?A:dr#Answer[dr#cites -> ?U].
 ?A[dr#uncited -> ?U] <- ?A:dr#Answer[dr#cites -> ?U] AND NOT ?A[dr#shown -> ?U].
 ?A[dr#hasUncited -> true] <- ?A[dr#uncited -> ?U].
-?A[dr#citation -> "accepted"] <- ?A[dr#citesSome -> true] AND NOT ?A[dr#hasUncited -> true].
-?A[dr#citation -> "rejected"] <- ?A[dr#hasUncited -> true].
-?A[dr#citation -> "none"] <- ?A:dr#Answer AND NOT ?A[dr#citesSome -> true].
+?A[dr#citation -> "by rules"] <- ?A[dr#byRules -> true].
+?A[dr#citation -> "accepted"] <- ?A[dr#citesSome -> true] AND NOT ?A[dr#hasUncited -> true] AND NOT ?A[dr#byRules -> true].
+?A[dr#citation -> "rejected"] <- ?A[dr#hasUncited -> true] AND NOT ?A[dr#byRules -> true].
+?A[dr#citation -> "none"] <- ?A:dr#Answer AND NOT ?A[dr#citesSome -> true] AND NOT ?A[dr#byRules -> true].

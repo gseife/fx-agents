@@ -765,7 +765,8 @@ class DiagramTests(unittest.TestCase):
         self.say("Dana moved to Basel.", "bob", "2026-09-20", {"subject": "dana", "slot": "lives_in", "value": "Basel", "quote": "Dana moved to Basel"})
         self.assertEqual(self.view()[0]["people"]["dana"], {"lives_in": ["Bern"]})
         trace = self.ask("Where does Dana live?", {"kind": "fact", "person": "dana", "slot": "lives_in"})
-        self.assertEqual((trace["outcome"], trace["values"], trace["sources"]), ("answered", ["Bern"], ["u2", "u3"]))
+        self.assertEqual((trace["outcome"], trace["values"], trace["sources"], trace["citation"]),
+                         ("answered", ["Bern"], ["u2", "u3"], "by rules"))
         self.assertEqual(trace["answer"], "Dana lives_in: Bern (from the rules). A newer claim: bob said Basel on "
                                           "2026-09-20 (u3). The rules keep dana's own statement.")
         self.say("I moved to Basel.", "dana", "2026-09-25", {"subject": "dana", "slot": "lives_in", "value": "Basel", "quote": "I moved to Basel"})
@@ -804,10 +805,11 @@ class DiagramTests(unittest.TestCase):
         self.assertIn('dr#route -> "exact"', trace["proof"])
         never = self.ask("What does Bob like?", {"kind": "list", "person": "bob", "slot": "likes"})
         self.assertEqual((never["route"], never["outcome"], never["answer"]), ("exact", "unknown", "The memory does not say."))
+        self.assertEqual(trace["citation"], "by rules")
         self.say("Bob lives in Olten.", "alice", "2026-09-10", {"subject": "bob", "slot": "lives_in", "value": "Olten", "quote": "Bob lives in Olten"})
         self.say("Bob lives in Aarau.", "dana", "2026-09-10", {"subject": "bob", "slot": "lives_in", "value": "Aarau", "quote": "Bob lives in Aarau"})
         conflict = self.ask("Where does Bob live?", {"kind": "fact", "person": "bob", "slot": "lives_in"})
-        self.assertEqual((conflict["outcome"], conflict["sources"]), ("conflict", ["u3", "u4"]))
+        self.assertEqual((conflict["outcome"], conflict["sources"], conflict["citation"]), ("conflict", ["u3", "u4"], "by rules"))
         self.assertIn("asks for clarification", conflict["answer"])
 
     def test_contextual_mode_lets_search_try_an_unknown(self):

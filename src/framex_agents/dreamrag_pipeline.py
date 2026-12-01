@@ -187,7 +187,7 @@ def answer_question(memory, router, question, it, call, *, today, derived=(), se
         parts = [p if isinstance(p, str) else json.dumps(p) for p in proofs] + ([record["proof"]] if record["proof"] else [])
         record["proof"] = "\n\n".join(parts)[:PROOF_LIMIT]
         if cite_always or record["cites"]:
-            check_citations(router, record, f"a_{qid}")
+            check_citations(router, record, f"a_{qid}", qid)
     finally:
         router.retract_source(qid)
     if not record["sources"]:
@@ -345,10 +345,11 @@ def take_answer(record, output, receipt):
                   outcome=record["outcome"] or status)
 
 
-def check_citations(router, record, aid):
-    """⑥ Citation check (rules): was every cited line shown to the model? The verdict is recorded."""
+def check_citations(router, record, aid, qid=None):
+    """⑥ Citation check (rules): was every cited line shown to the model? An answer of a rule route (qid, the
+    question it answers) gets "by rules". The verdict is recorded."""
     facts = [f"{aid}:dr#Answer."] + [f"{aid}[dr#cites -> {literal(c)}]." for c in record["cites"]] + [
-        f"{aid}[dr#shown -> {literal(u)}]." for u in record["shown"]]
+        f"{aid}[dr#shown -> {literal(u)}]." for u in record["shown"]] + ([f"{aid}[dr#answers -> {qid}]."] if qid else [])
     router.request("add", file=aid, source="\n".join(facts) + "\n")
     try:
         verdict = router.query(f"{aid}[dr#citation -> ?C]").get("bindings", [])

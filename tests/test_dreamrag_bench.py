@@ -83,7 +83,7 @@ class RulesTests(unittest.TestCase):
             self.assertEqual(grade.grade(q, record)[0], expected[q["type"]], (q, record))
             if record["status"] == "answered":
                 self.assertTrue(record["cites"])
-                self.assertEqual(record["citation"], "accepted")
+                self.assertEqual(record["citation"], "by rules")
 
     def test_an_improvement_is_a_rule_file_composed_after_the_memory_rules(self):
         extra = Path(tempfile.mkdtemp()) / "selfreport.fx"
@@ -111,6 +111,12 @@ class RulesTests(unittest.TestCase):
                                   'y:dr#Answer[dr#cites -> "u1"; dr#shown -> "u1"].\nz:dr#Answer.\n')
                 verdict = {b["A"]: decode(b["C"]) for b in router.query("?A[dr#citation -> ?C]")["bindings"]}
                 self.assertEqual(verdict, {"x": "rejected", "y": "accepted", "z": "none"})
+                # an answer of a rule route is "by rules"; after a fallback, search answered and is checked
+                router.add(source='c[dr#stepsFound -> true].\n'
+                                  'r:dr#Answer[dr#answers -> c; dr#cites -> "u1"; dr#cites -> "u9"; dr#shown -> "u1"].\n'
+                                  's:dr#Answer[dr#answers -> a; dr#cites -> "u1"; dr#shown -> "u1"].\n')
+                verdict = {b["A"]: decode(b["C"]) for b in router.query("?A[dr#citation -> ?C]")["bindings"]}
+                self.assertEqual((verdict["r"], verdict["s"]), ("by rules", "accepted"))
 
     def test_procedure_versions_and_gaps(self):
         utterances = [
