@@ -1,3 +1,7 @@
+# features fixes
+
+We fixed the memory storing false facts. A quote now has to actually contain the value, and sentences that ask, negate or only guess ("Is it true…?", "no longer", "might") are rejected with a visible reason. We also made sure a misquoted correction makes the old value "unknown" instead of leaving a stale answer, without losing any correct fact in the benchmark data.
+
 # Examples
 
 Everything here is for people to read, run or copy; the app does not depend on it. (The command
