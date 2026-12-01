@@ -228,6 +228,11 @@ def _exact(memory, router, qid, it, derived, record):
         record.update(status="answered", values=values, cites=_uids(proof), proof=proof[:PROOF_LIMIT],
                       answer=f"{person.capitalize()} {slot}: {', '.join(values)} (from the rules).")
         record["shown"] = record["cites"]
+        newer = _newer_claims(memory, person, slot)
+        if newer:
+            record["answer"] += "".join(f" A newer claim: {by} said {value} on {date[:10]} ({uid})." for uid, by, value, date in newer)
+            record["answer"] += f" The rules keep {person}'s own statement."
+            record["sources"] = record["cites"] + [uid for uid, _, _, _ in newer if uid not in record["cites"]]
     elif outcome == "conflict":
         found = memory.query(f"?M[dr#conflicted -> true; dr#about -> {person}; dr#slot -> slot#{slot}] AND "
                              "?M[dr#of -> ?U]").get("bindings", [])
@@ -235,6 +240,14 @@ def _exact(memory, router, qid, it, derived, record):
                       answer=f"Statements about {person}'s {slot} contradict; the memory asks for clarification.")
     elif outcome == "unknown":
         record.update(status="unknown", answer="The memory does not say.")
+
+
+def _newer_claims(memory, person, slot):
+    """Later claims of others that the rules keep below the person's own statement: (uN, speaker, value, date)."""
+    found = memory.query(f"?M[dr#current -> true; dr#about -> {person}; dr#slot -> slot#{slot}; dr#newerClaim -> ?N] AND "
+                         "?N[dr#of -> ?U; dr#saidBy -> ?B; dr#value -> ?V; dr#validFrom -> ?T]").get("bindings", [])
+    claims = {(decode(b["U"]), str(decode(b["B"])), str(decode(b["V"])), str(decode(b["T"]))) for b in found}
+    return sorted(claims, key=lambda c: int(c[0][1:]))
 
 
 def _steps(memory, router, qid, it, record):
@@ -282,12 +295,13 @@ def _episodes(memory, router, qid, it, question, call, record):
 
 
 def label_lines(memory, uids):
-    """③ What the rules concluded about the statements of each message: current, superseded, in conflict.
+    """③ What the rules concluded about the statements of each message: current, superseded, in conflict, or
+    outranked (another person's claim against a self-report).
     Retrieval shows these next to a passage, as rules: <flag>:<slot>."""
     out = {}
     for uid in uids:
         notes = []
-        for flag in ("superseded", "conflicted", "current"):
+        for flag in ("superseded", "conflicted", "outranked", "current"):
             for b in memory.query(f"?M[dr#of -> {uid}; dr#{flag} -> true; dr#slot -> ?S]").get("bindings", []):
                 notes.append(f"{flag}:{str(decode(b['S'])).removeprefix('slot#')}")
         if memory.query(f"?M[dr#of -> {uid}; dr#stepSuperseded -> true]").get("bindings"):

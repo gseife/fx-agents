@@ -539,6 +539,7 @@
 "die Anfrage wurde vergessen": "the request was forgotten",
 "erledigt": "completed",
 "ersetzt": "replaced",
+"überstimmt": "outranked",
 "erstes Ergebnis und geänderte Beobachtungen": "first result and changed observations",
 "fehlgeschlagen": "failed",
 "gestoppt": "stopped",

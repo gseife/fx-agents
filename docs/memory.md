@@ -29,9 +29,14 @@ The rules in short:
 - **Accepting a proposal:** it needs a verbatim quote, a known person or slot, and a message
   that was not forgotten.
 - **Single slots:** on a `single` slot, the later date wins.
-- **Conflicts:** two different values with the same date are a conflict, and neither value
-  counts until a later message settles it. (Your own requests are dated to the moment, so two
-  requests are two dates; messages entered with a day can share one.)
+- **Self-reports:** what a person says about themselves outranks what others say about them. A
+  claim of someone else on the same day does not count; a later one does not replace the
+  self-report either, but the answer names it as a newer claim, with who said it and when. Only a
+  later self-report replaces a self-report.
+- **Conflicts:** two different values with the same date from speakers of the same standing (two
+  self-reports, or two others) are a conflict, and neither value counts until a later message
+  settles it. (Your own requests are dated to the moment, so two requests are two dates; messages
+  entered with a day can share one.)
 - **Absence:** a missing fact is unknown, not false.
 
 Memory is used only when a request selects a profile. Remembering also needs the separate
@@ -71,7 +76,7 @@ orange a model proposes, blue FrameX rules decide, grey Python, green stored dat
 | Extraction (LLM) | `EXTRACT_PROMPT` in `dreamrag_pipeline.py` | Proposes rows: person · slot · value · quote, or a step of a procedure. In the agent, its own model is the extraction (`remember`, `remember_step`). |
 | Quote check (Python) | `memory.remember`, `memory.remember_step` | Python's only check: is the quote word for word in the message? → `quoteFound` |
 | Journal | SQLite, mirrored as `journal.fx` | Append-only: every message and proposal with its source `uN`. Forgetting marks a message inactive. |
-| FrameX memory rules | `policies/dreamrag.fx`, the profile in `profile.fx` | accept · supersede (later date wins) · conflict (same date, two values → ask) · current view · derived slots (profile rules, `dr#clock` for today) · procedures (steps, versions, «unclear», gaps) · forget · explain / why |
+| FrameX memory rules | `policies/dreamrag.fx`, the profile in `profile.fx` | accept · self-report (a person's own statement outranks others' same-day and later claims) · supersede (later date wins) · conflict (same date, same standing, two values → ask) · current view · derived slots (profile rules, `dr#clock` for today) · procedures (steps, versions, «unclear», gaps) · forget · explain / why |
 | Embeddings | `dreamrag.store_message`, `dreamrag_retrieval.py` | Every message is also embedded: `hash` (default, offline) or a provider's embedding model (`embedder`); optional forgetting curve (`forgetting_days`). |
 
 ### 2 · Answer (every question)
@@ -81,9 +86,9 @@ orange a model proposes, blue FrameX rules decide, grey Python, green stored dat
 | Question | `dreamrag_pipeline.answer` | From `memory ask`, **Ask the memory** in the panel, or the agent's `ask_memory` action |
 | Interpretation (LLM) | `INTERPRET_PROMPT`, `interpret()` | kind · person · slot (· value · procedure). Only words, never a route. |
 | Router (rules) | `policies/dreamrag-route.fx` | A rule picks the memory that answers, not the model. |
-| Route 1 · exact | `_exact()` | If the question names a known person and slot: FrameX queries the current view and Python writes the answer, with no answer model. Never said → «unknown», conflict → «please clarify», sources from the proof. |
+| Route 1 · exact | `_exact()` | If the question names a known person and slot: FrameX queries the current view and Python writes the answer, with no answer model. Never said → «unknown», conflict → «please clarify», sources from the proof. A later claim of others against a self-report is named after the answer («a newer claim: bob said Basel on …»). |
 | Route 2 · steps | `_steps()` | If the question names a known procedure: the steps of the current version, with no answer model |
-| Route 3 · search | `_search()` | Everything else: ① the 20 most similar messages ② MMR keeps 8 ③ the rules label each line («superseded», «in conflict», …) ④ reorder (best at the start and at the end) ⑤ the answer model writes JSON (answer, status, cited `uN`) ⑥ citation check (rules): was every cited line shown? The verdict is recorded. |
+| Route 3 · search | `_search()` | Everything else: ① the 20 most similar messages ② MMR keeps 8 ③ the rules label each line («superseded», «in conflict», «outranked», …) ④ reorder (best at the start and at the end) ⑤ the answer model writes JSON (answer, status, cited `uN`) ⑥ citation check (rules): was every cited line shown? The verdict is recorded. |
 | Episode route | `_episodes()` | An open question about a person with episodes: a model picks episodes by id; the answer is their quoted words |
 | Answer + trace | the returned trace | answer · route · outcome (answered · conflict · unknown · fallback) · sources `uN` · rule proof · interpretation · citation verdict · model calls |
 
@@ -107,8 +112,11 @@ bin/framex-agents memory init group --kind dreamrag --person alice --person bob 
   --key lives_in=single --key likes=many
 bin/framex-agents memory remember group "I live in Zurich." --speaker dana --date 2026-09-01
 bin/framex-agents memory remember group "I moved to Bern last week." --speaker dana --date 2026-09-10
-bin/framex-agents memory remember group "Dana lives in Basel." --speaker bob --date 2026-09-10
-bin/framex-agents memory ask group "Where does Dana live?"        # route exact, outcome conflict
+bin/framex-agents memory remember group "Dana lives in Basel." --speaker bob --date 2026-09-20
+bin/framex-agents memory ask group "Where does Dana live?"        # Bern: her own word; Bob's Basel is a newer claim
+bin/framex-agents memory remember group "Bob lives in Olten." --speaker alice --date 2026-09-10
+bin/framex-agents memory remember group "Bob lives in Aarau." --speaker dana --date 2026-09-10
+bin/framex-agents memory ask group "Where does Bob live?"         # two others, same day: outcome conflict
 bin/framex-agents memory dream group --force --model MODEL       # archive, propose episodes
 ```
 

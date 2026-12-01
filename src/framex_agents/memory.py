@@ -467,9 +467,10 @@ def audit(db, task, binding, keys, binary):
     if dreamrag.is_kind(binding.get("kind")):
         # Lite: the model picks the slot per stated fact, so the contract's keys are a plan, not a promise
         # (22 November 2026: "notes" planned, "relation" proposed). The task must have proposed something,
-        # and every proposal must have a decision of the rules: current, in conflict (the agent asks) or
-        # rejected with a visible reason (report.md).
-        decided = current | set(evidence.get("conflicted", [])) | {r["claim"] for r in evidence["rejections"]}
+        # and every proposal must have a decision of the rules: current, in conflict (the agent asks), outranked by
+        # a self-report or rejected with a visible reason (report.md).
+        decided = current | set(evidence.get("conflicted", [])) | set(evidence.get("outranked", [])) \
+            | {r["claim"] for r in evidence["rejections"]}
         # A request to forget (memory_actions.forget, 24 November 2026) is memory work too: its withdrawal is recorded
         # under the task.
         withdrew = db.execute("SELECT 1 FROM memory_changes WHERE profile=? AND task=? AND kind='withdrawal'",
@@ -477,7 +478,7 @@ def audit(db, task, binding, keys, binary):
         checks = [{"verified": bool(own) or withdrew,
                    "scope": "this memory task proposed or forgot at least one memory"}] if keys else []
         checks.extend({"claim": r["id"], "verified": r["id"] in decided,
-                       "scope": "this task's memory proposal is current, in conflict or rejected by the rules with a reason"}
+                       "scope": "this task's memory proposal is current, in conflict, outranked or rejected by the rules with a reason"}
                       for r in own)
         return checks
     checks = [{"key": key, "verified": any(r["key"] == key and r["id"] in current for r in own),

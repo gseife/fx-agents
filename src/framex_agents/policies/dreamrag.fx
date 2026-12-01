@@ -23,7 +23,9 @@ closed slot dr#knownProcedure.
 closed slot dr#detailInQuote.
 closed slot dr#ownStory.
 closed slot dr#activeSource.
+closed slot dr#selfReport.
 closed slot dr#superseded.
+closed slot dr#outranked.
 closed slot dr#conflicted.
 closed slot dr#current.
 closed slot dr#stepSuperseded.
@@ -46,19 +48,43 @@ closed slot dr#holdsMemory.
 ?P[dr#rejected -> "person not in the memory profile"] <- ?P:dr#Proposal AND NOT ?P[dr#knownSubject -> true].
 ?P[dr#rejected -> "the message was forgotten"] <- ?P:dr#Proposal AND NOT ?P[dr#activeSource -> true].
 
+// ---- self-report: what a person says about themselves outranks what others say about them ----
+?M[dr#selfReport -> true] <- ?M:dr#Memory[dr#about -> ?X; dr#saidBy -> ?X].
 // ---- supersede: on a one-value slot the later date wins, also when it repeats the value, so a
-// clarification settles an earlier conflict ----
+// clarification settles an earlier conflict. Only a self-report replaces a self-report ----
 ?M1[dr#superseded -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T2]
+    AND ?S[dr#functional -> true] AND ?T1 < ?T2 AND NOT ?M1[dr#selfReport -> true].
+?M1[dr#superseded -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1]
+    AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T2; dr#selfReport -> true]
     AND ?S[dr#functional -> true] AND ?T1 < ?T2.
-// ---- conflict: same date, two values -> ask. Neither is current until a later message settles it ----
+// ---- outranked: another person's claim that contradicts a self-report of the same date or earlier.
+// It is not current; a later one stays visible as a newer claim next to the self-report ----
+?M2[dr#outranked -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1; dr#validFrom -> ?T1;
+                                           dr#selfReport -> true]
+    AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2; dr#validFrom -> ?T2]
+    AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?T1 <= ?T2
+    AND NOT ?M2[dr#selfReport -> true] AND NOT ?M1[dr#superseded -> true].
+?M1[dr#newerClaim -> ?M2] <- ?M2[dr#outranked -> true] AND NOT ?M2[dr#superseded -> true]
+    AND ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T1; dr#selfReport -> true]
+    AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#validFrom -> ?T2]
+    AND ?T1 < ?T2 AND NOT ?M1[dr#superseded -> true].
+// ---- conflict: same date, two values from speakers of the same standing (two self-reports, or two
+// others) -> ask. Neither is current until a later message settles it ----
+?M1[dr#conflicted -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1; dr#validFrom -> ?T;
+                                            dr#selfReport -> true]
+    AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2; dr#validFrom -> ?T; dr#selfReport -> true]
+    AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?M1 != ?M2.
 ?M1[dr#conflicted -> true] <- ?M1:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V1; dr#validFrom -> ?T]
     AND ?M2:dr#Memory[dr#about -> ?X; dr#slot -> ?S; dr#value -> ?V2; dr#validFrom -> ?T]
-    AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?M1 != ?M2.
+    AND ?S[dr#functional -> true] AND ?V1 != ?V2 AND ?M1 != ?M2
+    AND NOT ?M1[dr#selfReport -> true] AND NOT ?M2[dr#selfReport -> true]
+    AND NOT ?M1[dr#outranked -> true] AND NOT ?M2[dr#outranked -> true].
 // ---- current view: one rule per slot in profile.fx reads the current memories ----
-?M[dr#current -> true] <- ?M:dr#Memory AND NOT ?M[dr#superseded -> true] AND NOT ?M[dr#conflicted -> true].
+?M[dr#current -> true] <- ?M:dr#Memory AND NOT ?M[dr#superseded -> true] AND NOT ?M[dr#conflicted -> true]
+    AND NOT ?M[dr#outranked -> true].
 ?X[dr#needsClarification -> ?S] <- ?M:dr#Memory[dr#conflicted -> true; dr#about -> ?X; dr#slot -> ?S]
-    AND NOT ?M[dr#superseded -> true].
+    AND NOT ?M[dr#superseded -> true] AND NOT ?M[dr#outranked -> true].
 // ---- derived (reminder, gift idea, ages: they need today, dr#clock) are rules of the profile ----
 
 // ---- procedures: steps, versions, «unclear». A model proposes the steps of a procedure from one message;

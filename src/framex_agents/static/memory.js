@@ -12,7 +12,7 @@ window.PraxisMemory = ({api, node}) => {
                   'the message was forgotten': 'die Anfrage wurde vergessen'});
   const BASIS = FxI18n.lazy({stated: '', observation: 'Beobachtung', assessment: 'Einschätzung', assumption: 'Vermutung'});
   const reason = verdict => verdict.replace(/^rejected: /, '').split('; ').map(r => REASON[r] || r).join('; ');
-  const STATE = FxI18n.lazy({forgotten: ['vergessen', ''], current: ['gilt', 'success'], superseded: ['ersetzt', ''], conflict: ['Widerspruch', 'attention'],
+  const STATE = FxI18n.lazy({forgotten: ['vergessen', ''], current: ['gilt', 'success'], superseded: ['ersetzt', ''], outranked: ['überstimmt', ''], conflict: ['Widerspruch', 'attention'],
                  rejected: ['abgelehnt', 'problem'], accepted: ['angenommen', '']});
   function button(text, action, className) {
     const el = node('button', text, className); el.type = 'button'; el.addEventListener('click', action); return el;

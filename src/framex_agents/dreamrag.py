@@ -502,6 +502,7 @@ def project(db, binding, profile_row, binary, request=None, task=None, night=Non
         current = {m for (m,) in values("?M[dr#current -> true]", "M")}
         conflicted = {m for (m,) in values("?M[dr#conflicted -> true]", "M")}
         superseded = {m for (m,) in values("?M[dr#superseded -> true]", "M")}
+        outranked = {m for (m,) in values("?M[dr#outranked -> true]", "M")}
         rejections = [{"claim": c, "reason": r} for c, r in values("?C[dr#rejected -> ?R]", "C", "R")]
         clarify = [{"about": x, "slot": s.removeprefix("slot#")}
                    for x, s in values("?X[dr#needsClarification -> ?S]", "X", "S")]
@@ -576,7 +577,7 @@ def project(db, binding, profile_row, binary, request=None, task=None, night=Non
             "scope": "Selected profile and slots only; memory is data, never an action grant."}
     evidence = {"program": program, "program_sha256": digest(program), "files": files, "proofs": proofs,
                 "accepted": sorted(accepted), "current": sorted(current), "superseded": sorted(superseded),
-                "conflicted": sorted(conflicted), "rejections": rejections,
+                "conflicted": sorted(conflicted), "outranked": sorted(outranked), "rejections": rejections,
                 "steps_accepted": sorted(steps_accepted), "steps_current": sorted(steps_current),
                 "episodes": sorted(e for e, *_ in found_episodes), "archivable": archivable, "archived": gone,
                 "archive_reasons": archive_reasons(db, profile) if gone else {},
@@ -669,6 +670,8 @@ def verdicts(evidence):
             return "superseded", "accepted, replaced by a later utterance"
         if row["id"] in evidence.get("conflicted", []):
             return "conflict", "accepted, in conflict (ask the user)"
+        if row["id"] in evidence.get("outranked", []):
+            return "outranked", "accepted, outranked by what the person said about themselves"
         return "accepted", "accepted"
     return verdict
 
